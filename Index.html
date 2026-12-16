@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vánoční pátračka za dárky</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Knihovna pro generování QR kódů (SVG pro 3D tisk, s offline fallbackem) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <!-- Google Fonts: Inter & Playfair Display pro slavnostní nadpisy -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0f241d;
+            --bg-light: #16332a;
+            --card-cream: #fdfaf3;
+            --gold: #d4af37;
+            --gold-dark: #b59021;
+            --red-xmas: #a62639;
+            --red-xmas-hover: #8a1d2d;
+            --text-main: #1f2924;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top center, var(--bg-light) 0%, var(--bg-dark) 100%);
+            min-height: 100vh;
+            color: var(--text-main);
+            overflow-x: hidden;
+        }
+
+        h1, h2, h3, .font-serif-xmas {
+            font-family: 'Playfair Display', Georgia, serif;
+        }
+
+        /* Jemné plátno pro sníh na pozadí */
+        #snow-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Plátno pro slavnostní konfety při výhře */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .app-container {
+            position: relative;
+            z-index: 10;
+        }
+
+        /* Krémové karty se zlatým lemováním */
+        .xmas-card {
+            background-color: var(--card-cream);
+            border: 2px solid var(--gold);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35), 0 0 15px rgba(212, 175, 55, 0.12);
+        }
+
+        .player-card {
+            background-color: var(--card-cream);
+            border: 2px solid var(--gold);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+
+        .player-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 14px 28px -6px rgba(0, 0, 0, 0.45), 0 0 20px rgba(212, 175, 55, 0.35);
+            border-color: #f0cc5b;
+        }
+
+        .player-card:active {
+            transform: translateY(-1px);
+        }
+
+        /* Vlastní tlačítka */
+        .btn-xmas-red {
+            background: linear-gradient(135deg, #b82d42 0%, #961f31 100%);
+            color: #ffffff;
+            border: 1px solid #d4af37;
+            transition: all 0.2s ease;
+        }
+        .btn-xmas-red:hover {
+            background: linear-gradient(135deg, #c73249 0%, #a62639 100%);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(166, 38, 57, 0.4);
+        }
+
+        .btn-xmas-gold {
+            background: linear-gradient(135deg, #e0bd4c 0%, #c49b27 100%);
+            color: #162b23;
+            border: 1px solid #f5da81;
+            transition: all 0.2s ease;
+        }
+        .btn-xmas-gold:hover {
+            background: linear-gradient(135deg, #ebd06b 0%, #d4af37 100%);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(212, 175, 55, 0.35);
+        }
+
+        /* Možnosti v kvízu */
+        .option-label {
+            transition: all 0.15s ease;
+            border: 2px solid #e2dac9;
+            background-color: #ffffff;
+        }
+        .option-label:hover {
+            border-color: var(--gold);
+            background-color: #fffcf2;
+        }
+        .option-radio:checked + .option-label {
+            border-color: var(--red-xmas);
+            background-color: #fdf2f4;
+            box-shadow: 0 0 0 2px rgba(166, 38, 57, 0.15);
+        }
+
+        /* Zvýraznění chybné otázky po nápovědě */
+        .question-wrong-hint {
+            border-color: #dc2626 !important;
+            background-color: #fff5f5 !important;
+            box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18) !important;
+        }
+
+        /* Plynulý přechod obrazovek */
+        .fade-in {
+            animation: fadeIn 0.35s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-amber-200 selection:text-emerald-950">
+
+    <!-- Canvas pro padající sníh -->
+    <canvas id="snow-canvas"></canvas>
+    <!-- Canvas pro slavnostní konfety -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Hlavní kontejner aplikace -->
+    <div class="app-container max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 min-h-screen flex flex-col justify-between">
+        
+        <!-- Dynamický obsah (Obrazovka výběru / Kvíz / Výhra) -->
+        <main id="app-root" class="w-full"></main>
+
+        <!-- Patička se skrytým tlačítkem pro organizátora -->
+        <footer class="mt-12 pt-6 border-t border-emerald-800/60 flex flex-col sm:flex-row items-center justify-between gap-4 text-emerald-200/70 text-sm">
+            <div>✨ Kouzelné Vánoce celé rodině ✨</div>
+            <button id="open-admin-btn" type="button" class="px-3 py-1.5 rounded-lg hover:bg-emerald-900/60 hover:text-amber-200 transition-colors cursor-pointer">
+                ⚙️ Přehled organizátora
+            </button>
+        </footer>
+    </div>
+
+    <!-- MODÁLNÍ OKNO: PIN pro organizátora -->
+    <div id="pin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="xmas-card rounded-2xl max-w-md w-full p-6 sm:p-8 fade-in">
+            <h3 class="text-2xl font-bold text-emerald-950 mb-2">Přehled organizátora</h3>
+            <p class="text-stone-700 mb-5">Zadej tajný vánoční PIN pro vstup do správy hry.</p>
+            <input id="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="Zadej PIN..." class="w-full text-center text-2xl tracking-widest py-3 px-4 rounded-xl border-2 border-stone-300 focus:border-amber-500 focus:outline-none bg-white mb-3">
+            <p id="pin-error" class="text-red-700 text-sm font-medium mb-4 hidden">Nesprávný PIN. Zkus to znovu.</p>
+            <div class="flex gap-3 justify-end mt-4">
+                <button id="pin-cancel-btn" type="button" class="px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-medium hover:bg-stone-100">Zrušit</button>
+                <button id="pin-submit-btn" type="button" class="btn-xmas-red px-6 py-2.5 rounded-xl font-semibold">Vstoupit</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODÁLNÍ OKNO: Přehled organizátora -->
+    <div id="admin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-6">
+        <div class="xmas-card rounded-2xl max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden fade-in">
+            <div class="p-5 sm:p-6 border-b border-amber-300/60 flex items-center justify-between bg-amber-50/70">
+                <div>
+                    <h3 class="text-2xl font-bold text-emerald-950">⚙️ Přehled organizátora</h3>
+                    <p class="text-sm text-stone-600">Stav hráčů, písničky, skrýše a QR visačky pro 3D tisk</p>
+                </div>
+                <button id="admin-close-btn" type="button" class="p-2 rounded-xl bg-stone-200/80 hover:bg-stone-300 text-stone-800 font-bold text-lg leading-none px-3.5 cursor-pointer">✕</button>
+            </div>
+
+            <!-- Záložky organizátora -->
+            <div class="flex border-b border-amber-300/60 bg-amber-50/40 px-4 sm:px-6 pt-2 gap-2">
+                <button id="tab-btn-overview" type="button" onclick="switchAdminTab('overview')" class="px-4 py-2.5 rounded-t-xl font-bold text-sm sm:text-base border-b-2 transition-colors cursor-pointer">
+                    📋 Přehled hráčů
+                </button>
+                <button id="tab-btn-qr" type="button" onclick="switchAdminTab('qr')" class="px-4 py-2.5 rounded-t-xl font-bold text-sm sm:text-base border-b-2 transition-colors cursor-pointer">
+                    🏷️ QR visačky pro 3D tisk
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-6 overflow-y-auto flex-1">
+                <!-- ZÁLOŽKA 1: Přehled hráčů -->
+                <div id="admin-tab-overview">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b-2 border-amber-300 text-emerald-950 text-sm uppercase tracking-wider">
+                                    <th class="py-3 px-3">Hráč</th>
+                                    <th class="py-3 px-3">Stav</th>
+                                    <th class="py-3 px-3">Písnička</th>
+                                    <th class="py-3 px-3">Navržená skrýš v bytě</th>
+                                    <th class="py-3 px-3 text-right">Akce</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-table-body" class="divide-y divide-stone-200 text-sm sm:text-base">
+                                <!-- Naplní JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ZÁLOŽKA 2: QR visačky pro 3D tisk -->
+                <div id="admin-tab-qr" class="hidden space-y-5">
+                    <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
+                        <label for="qr-base-url" class="block text-sm font-bold text-emerald-950">
+                            Základní URL adresa, kam nahraješ tento soubor (např. GitHub Pages):
+                        </label>
+                        <input id="qr-base-url" type="url" placeholder="https://uzivatel.github.io/vanoce/" class="w-full px-4 py-2.5 rounded-xl border-2 border-stone-300 focus:border-amber-500 focus:outline-none bg-white text-stone-800 font-mono text-sm">
+                        <p class="text-xs text-stone-600">
+                            Každý hráč dostane ultra-krátký odkaz <span class="font-mono font-semibold">?h=1</span> až <span class="font-mono font-semibold">?h=8</span>. Kódy mají korekci chyb <strong>M (15 %)</strong> a stažené <strong>SVG</strong> můžeš rovnou vložit do PrusaSliceru nebo Bambu Studia.
+                        </p>
+                    </div>
+                    <div id="admin-qr-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <!-- Naplní JS -->
+                    </div>
+                </div>
+            </div>
+            <div class="p-4 sm:p-5 border-t border-amber-300/60 bg-amber-50/50 flex flex-wrap items-center justify-between gap-3">
+                <button id="admin-reset-all-btn" type="button" class="px-4 py-2.5 rounded-xl bg-red-100 text-red-800 border border-red-300 font-semibold hover:bg-red-200 transition-colors">
+                    🗑️ Resetovat celou hru
+                </button>
+                <button id="admin-done-btn" type="button" class="btn-xmas-gold px-6 py-2.5 rounded-xl font-bold">
+                    Zavřít přehled
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODÁLNÍ OKNO: Vlastní potvrzovací dialog (náhrada za confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="xmas-card rounded-2xl max-w-md w-full p-6 fade-in">
+            <h3 id="confirm-title" class="text-xl font-bold text-emerald-950 mb-2">Potvrzení</h3>
+            <p id="confirm-message" class="text-stone-700 mb-6"></p>
+            <div class="flex gap-3 justify-end">
+                <button id="confirm-no-btn" type="button" class="px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-medium hover:bg-stone-100">Zrušit</button>
+                <button id="confirm-yes-btn" type="button" class="btn-xmas-red px-5 py-2.5 rounded-xl font-semibold">Ano, potvrdit</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           KONFIGURACE HRÁČŮ, OTÁZEK A PÍSNIČKOVÝCH NÁPOVĚD
+           Všechna data jsou přehledně na jednom místě pro snadnou úpravu.
+           ========================================================================== */
+        const ADMIN_PIN = "2412";
+        const STORAGE_KEY = "vanocni_patracka_v1_progress";
+
+        const PLAYERS = [
+            {
+                id: "mamka-j",
+                shortCode: 1,
+                name: "Mamka J",
+                emoji: "☕",
+                songClue: "„____ si osladím o trochu víc, své lásce poděkuju za všechno a za nic...“",
+                songHint1: "Zpívá Karel Gott",
+                songHint2: "„Kávu si osladím“ – „Kávu si osladím o trochu víc, své lásce poděkuju za všechno a za nic...“",
+                songTitleShort: "Kávu si osladím",
+                hidingSpot: "U kávovaru / v dóze s kávou nebo cukrem",
+                questions: [
+                    {
+                        q: "Jak se jmenuje kůň Popelky v pohádce Tři oříšky pro Popelku?",
+                        correct: "Jurášek",
+                        options: ["Jurášek", "Šemík", "Ferda", "Bělouš"]
+                    },
+                    {
+                        q: "Doplňte správné slovo do známé koledy: „Nesem vám noviny, poslouchejte, z ______ krajiny, pozor dejte.“",
+                        correct: "betlémské",
+                        options: ["betlémské", "vánoční", "daleké", "půlnoční"]
+                    },
+                    {
+                        q: "Který král v pohádce Byl jednou jeden král zakázal v celém svém království sůl?",
+                        correct: "Král Já I.",
+                        options: ["Král Já I.", "Král Miroslav", "Král Kazisvět", "Král Dobromysl"]
+                    },
+                    {
+                        q: "Co si oblékla princezna Lada v pohádce Princezna se zlatou hvězdou, aby unikla králi Kazisvětovi?",
+                        correct: "Myší kožíšek",
+                        options: ["Myší kožíšek", "Medvědí kůži", "Neviditelný plášť", "Zlatý závoj"]
+                    },
+                    {
+                        q: "Co tradičně symbolizuje tvar hvězdičky, když na Štědrý večer rozkrojíte jablko napříč?",
+                        correct: "Zdraví a štěstí v příštím roce",
+                        options: ["Zdraví a štěstí v příštím roce", "Velké bohatství", "Brzkou svatbu", "Dalekou cestu"]
+                    },
+                    {
+                        q: "Jaké jídlo způsobí ve filmu Pelíšky slavnou hádku u stolu, protože ho táta Kraus považuje za knedlík?",
+                        correct: "Noky",
+                        options: ["Noky", "Halušky", "Bramboráky", "Škubánky"]
+                    }
+                ]
+            },
+            {
+                id: "mamka-a",
+                shortCode: 2,
+                name: "Mamka A",
+                emoji: "✨",
+                songClue: "„Když se ________, když se ________...“",
+                songHint1: "Zpívá Heidi Janků",
+                songHint2: "„Když se načančám“ – „Když se načančám, když se načančám...“",
+                songTitleShort: "Když se načančám",
+                hidingSpot: "Za zrcadlem / v koupelnové skříňce s kosmetikou",
+                questions: [
+                    {
+                        q: "Jak se jmenuje sova, která radí Popelce v pohádce Tři oříšky pro Popelku?",
+                        correct: "Rozárka",
+                        options: ["Rozárka", "Hedvika", "Klárka", "Bětka"]
+                    },
+                    {
+                        q: "Co se podle tradiční české pověry stane, když svobodná dívka na Štědrý den hodí střevícem za hlavu a špička ukáže ke dveřím?",
+                        correct: "Do roka se vdá a odejde z domu",
+                        options: ["Do roka se vdá a odejde z domu", "Zůstane ještě rok u rodičů", "Získá velké bohatství", "Dostane nečekaný dopis"]
+                    },
+                    {
+                        q: "Kdo v pohádce S čerty nejsou žerty pronese slavnou větu: „Spadlo ti to, Máchale, asi vítr!“?",
+                        correct: "Kaprál (Petr Nárožný)",
+                        options: ["Kaprál (Petr Nárožný)", "Lucifer (Karel Heřmánek)", "Správce (Viktor Preiss)", "Petr Máchal (Vladimír Dlouhý)"]
+                    },
+                    {
+                        q: "Jaké kouzelné ovoce spadne Petronelovi a Uriášovi z nebe na Zemi ve filmu Anděl Páně 2?",
+                        correct: "Jablko Poznání",
+                        options: ["Jablko Poznání", "Zlatá hruška", "Kouzelný ořech", "Granátové jablko"]
+                    },
+                    {
+                        q: "Doplňte správné slovo do koledy: „Štěstí, zdraví, pokoj svatý vinšujeme vám... nejprv panu hospodáři, pak vašim ______.“",
+                        correct: "dítkám",
+                        options: ["dítkám", "sousedům", "přátelům", "kravkám"]
+                    },
+                    {
+                        q: "Jak se jmenovala hlavní hrdinka slavné pohádky Pyšná princezna (1952)?",
+                        correct: "Krasomila",
+                        options: ["Krasomila", "Lada", "Maruška", "Jasněnka"]
+                    }
+                ]
+            },
+            {
+                id: "tatka-j",
+                shortCode: 3,
+                name: "Taťka J",
+                emoji: "🎄",
+                songClue: "„Mám ____, ty jdou, jen si tak zlehka našlapujou...“",
+                songHint1: "Zpívá Yvonne Přenosilová",
+                songHint2: "„Boty proti lásce“ – „Mám boty, ty jdou, jen si tak zlehka našlapujou...“",
+                songTitleShort: "Boty proti lásce",
+                hidingSpot: "V botníku / uvnitř konkrétní boty",
+                questions: [
+                    {
+                        q: "Jak se jmenuje hlavní hrdina pohádky S čerty nejsou žerty, kterého chtěla macecha Dorota připravit o mlýn?",
+                        correct: "Petr Máchal",
+                        options: ["Petr Máchal", "Janek Máchal", "Pavel Máchal", "Ondřej Máchal"]
+                    },
+                    {
+                        q: "Co má podle starého českého zvyku uvidět ten, kdo na Štědrý den vydrží až do večera držet půst?",
+                        correct: "Zlaté prasátko",
+                        options: ["Zlaté prasátko", "Bílou laň", "Stříbrného kapra", "Padající hvězdu"]
+                    },
+                    {
+                        q: "Který slavný český herec ztvárnil vládce pekla Lucifera v pohádce S čerty nejsou žerty?",
+                        correct: "Karel Heřmánek",
+                        options: ["Karel Heřmánek", "Jiří Bartoška", "Josef Kemr", "Viktor Preiss"]
+                    },
+                    {
+                        q: "Doplňte správné pokračování známé koledy Narodil se Kristus Pán: „Z růže kvítko vykvetlo nám, ______!“",
+                        correct: "radujme se",
+                        options: ["radujme se", "veselme se", "zazpívejme", "poklekněme"]
+                    },
+                    {
+                        q: "Na čem stojí kouzelná chaloupka Baby Jagy v pohádce Mrazík?",
+                        correct: "Na kuří nožce",
+                        options: ["Na kuří nožce", "Na medvědí tlapě", "Na dubovém pařezu", "Na kozích rožkách"]
+                    },
+                    {
+                        q: "Ve kterém českém městě se v roce 1924 rozsvítil vůbec první veřejný vánoční strom na náměstí v tehdejším Československu?",
+                        correct: "V Brně",
+                        options: ["V Brně", "V Praze", "V Plzni", "V Olomouci"]
+                    }
+                ]
+            },
+            {
+                id: "tatka-l",
+                shortCode: 4,
+                name: "Taťka L",
+                emoji: "⭐",
+                songClue: "„Pijte ____ s bobkem, jezte bedrník, nebudete stonat, nebudete mřít...“",
+                songHint1: "Známá česká lidová / hospodská písnička",
+                songHint2: "„Pijte pivo s bobkem“ – „Pijte pivo s bobkem, jezte bedrník...“",
+                songTitleShort: "Pijte pivo s bobkem",
+                hidingSpot: "Ve spižírně / u lahví a nápojů",
+                questions: [
+                    {
+                        q: "Jak se jmenuje čert, který doprovází anděla Petronela v pohádce Anděl Páně?",
+                        correct: "Uriáš",
+                        options: ["Uriáš", "Lucifer", "Belzebub", "Janek"]
+                    },
+                    {
+                        q: "Co si lidé tradičně schovávají pod talíř při štědrovečerní večeři, aby se jich příští rok držely peníze?",
+                        correct: "Šupinu z kapra",
+                        options: ["Šupinu z kapra", "Stříbrný knoflík", "Zrníčko pepře", "Ořechovou skořápku"]
+                    },
+                    {
+                        q: "V co proměnil dědeček Hříbeček namyšleného Ivana v pohádce Mrazík?",
+                        correct: "V člověka s medvědí hlavou",
+                        options: ["V člověka s medvědí hlavou", "V žabáka u rybníka", "V bílého vlka", "Ve starý pařez"]
+                    },
+                    {
+                        q: "Doplňte správné slovo do známé koledy: „Pásli ovce valaši při betlémské ______, anděl se jim ukázal...“",
+                        correct: "salaši",
+                        options: ["salaši", "vesnici", "maštali", "pastvině"]
+                    },
+                    {
+                        q: "V pohádce Tři oříšky pro Popelku byly ve třech kouzelných oříšcích ukryté troje šaty nebo oblečení. Které z následujících v nich NEBYLO?",
+                        correct: "Rytířská zbroj",
+                        options: ["Rytířská zbroj", "Myslivecký oblek", "Plesové šaty", "Svatební šaty"]
+                    },
+                    {
+                        q: "Jak se jmenuje slavná každoroční pánská jízda tatínků z vánoční komedie S tebou mě baví svět?",
+                        correct: "Apalucha",
+                        options: ["Apalucha", "Šumavačka", "Beskydka", "Krkonoška"]
+                    }
+                ]
+            },
+            {
+                id: "tom",
+                shortCode: 5,
+                name: "Tom",
+                emoji: "❄️",
+                songClue: "„____ živá, ____ čistá, ty jsi má, ty jsi má...“",
+                songHint1: "Zpívá Aneta Langerová",
+                songHint2: "„Voda živá“ – „Voda živá, voda čistá, ty jsi má...“",
+                songTitleShort: "Voda živá",
+                hidingSpot: "U pračky / pod dřezem",
+                questions: [
+                    {
+                        q: "Která slavná česká vánoční skladba zní o půlnoci v kostelech po celém Česku a složil ji Jakub Jan Ryba?",
+                        correct: "Česká mše vánoční („Hej, mistře!“)",
+                        options: ["Česká mše vánoční („Hej, mistře!“)", "Novosvětská symfonie", "Má vlast", "Prodaná nevěsta"]
+                    },
+                    {
+                        q: "Která slavná pěvecká dvojice ztvárnila hlavní role princezny a prince v pohádce Šíleně smutná princezna?",
+                        correct: "Helena Vondráčková a Václav Neckář",
+                        options: ["Helena Vondráčková a Václav Neckář", "Hana Zagorová a Karel Gott", "Marta Kubišová a Waldemar Matuška", "Lucie Bílá a Daniel Hůlka"]
+                    },
+                    {
+                        q: "Jak se jmenovala královská dcera v pohádce Byl jednou jeden král, která tatínkovi řekla, že ho má ráda jako sůl?",
+                        correct: "Maruška",
+                        options: ["Maruška", "Drahomíra", "Zpěvanka", "Lada"]
+                    },
+                    {
+                        q: "Jaký kov lidé o Vánocích tradičně roztaví nad plamenem a nalijí do studené vody, aby věštili budoucnost?",
+                        correct: "Olovo",
+                        options: ["Olovo", "Měď", "Zlato", "Železo"]
+                    },
+                    {
+                        q: "Jaké tři kouzelné věci dostali vysloužilí vojáci od skřítků v pohádce Tři veteráni?",
+                        correct: "Bezedný měšec, kouzelnou harfičku a cylindr",
+                        options: ["Bezedný měšec, kouzelnou harfičku a cylindr", "Létající koberec, meč a prsten", "Kouzelnou hůlku, plášť a boty", "Zlaté jablko, zrcadlo a lampu"]
+                    },
+                    {
+                        q: "Doplňte správné slovo do známé koledy: „Štědrý večer nastal, Štědrý večer nastal, koledy ______!“",
+                        correct: "přichystal",
+                        options: ["přichystal", "zazpíval", "rozdal všem", "přinesl"]
+                    }
+                ]
+            },
+            {
+                id: "viky",
+                shortCode: 6,
+                name: "Viky",
+                emoji: "🎁",
+                songClue: "„Ještě ___ a ___ a ___, zámek šípkový...“",
+                songHint1: "Zpívá Jiří Schelinger",
+                songHint2: "„Šípková Růženka“ – „Ještě spí a spí a spí, zámek šípkový...“",
+                songTitleShort: "Šípková Růženka",
+                hidingSpot: "Pod polštářem / u postele / v peřináči",
+                questions: [
+                    {
+                        q: "Jak se jmenuje zlá macecha z pohádky S čerty nejsou žerty, pro kterou si mají přijít čerti?",
+                        correct: "Dorota Máchalová",
+                        options: ["Dorota Máchalová", "Božena Nováková", "Květa Dvořáková", "Klára Černá"]
+                    },
+                    {
+                        q: "Co tradičně pouštíme o Štědrém večeru v misce s vodou, abychom zjistili, zda se rodina udrží pohromadě?",
+                        correct: "Lodičky ze skořápek vlašských ořechů se svíčkou",
+                        options: ["Lodičky ze skořápek vlašských ořechů se svíčkou", "Papírové lodičky", "Kousky jablek se špejlí", "Borové šišky"]
+                    },
+                    {
+                        q: "Kdo nazpíval slavnou titulní píseň „Kdepak, ty ptáčku, hnízdo máš?“ k pohádce Tři oříšky pro Popelku?",
+                        correct: "Karel Gott",
+                        options: ["Karel Gott", "Waldemar Matuška", "Václav Neckář", "Jiří Korn"]
+                    },
+                    {
+                        q: "Která trojice nápadníků usiluje v pohádce Princezna ze mlejna (kromě Jindřicha) o ruku mlynářovy dcery Elišky?",
+                        correct: "Vodník, čert a starý knížepán",
+                        options: ["Vodník, čert a starý knížepán", "Drak, obr a loupežník", "Král, kouzelník a myslivec", "Kovář, pekař a voják"]
+                    },
+                    {
+                        q: "Doplňte správné slovo do známé koledy: „Jak jsi krásné, ______, vprostřed bídy, nebožátko!“",
+                        correct: "neviňátko",
+                        options: ["neviňátko", "pacholátko", "jezulátko", "děťátko"]
+                    },
+                    {
+                        q: "Který z těchto zvyků patří k předvečeru svátku svatého Mikuláše (5. prosince), nikoli přímo ke Štědrému dni?",
+                        correct: "Obchůzka Mikuláše, anděla a čerta",
+                        options: ["Obchůzka Mikuláše, anděla a čerta", "Rozkrajování jablka", "Házení střevícem", "Lití olova"]
+                    }
+                ]
+            },
+            {
+                id: "domca",
+                shortCode: 7,
+                name: "Domča",
+                emoji: "🔔",
+                songClue: "„Nasadím si černý ______, na nos a půjdu dál...“",
+                songHint1: "Zpívá skupina Ready Kirken",
+                songHint2: "„Černý brejle“ – „Nasadím si černý brejle, na nos a půjdu dál...“",
+                songTitleShort: "Černý brejle",
+                hidingSpot: "U doplňků / v šuplíku v předsíni",
+                questions: [
+                    {
+                        q: "Kterou pohádkovou postavu ztvárnil Jiří Dvořák v pohádkách Anděl Páně a Anděl Páně 2?",
+                        correct: "Čerta Uriáše",
+                        options: ["Čerta Uriáše", "Anděla Petronela", "Pána Boha", "Svatého Petra"]
+                    },
+                    {
+                        q: "Které tradiční vánoční koření do perníčků a svařáku připomíná tvarem malou hvězdičku?",
+                        correct: "Badyán",
+                        options: ["Badyán", "Kmín", "Majoránka", "Kopr"]
+                    },
+                    {
+                        q: "Na jakém netradičním „dopravním prostředku“ sjíždějí v pohádce Pyšná princezna kopec Krasomila a zahradník Miroslav?",
+                        correct: "Na velké dřevěné kládě",
+                        options: ["Na velké dřevěné kládě", "Na sněžných saních", "Na dřevěném sudu", "Na koštěti"]
+                    },
+                    {
+                        q: "Jakou rostlinu věší lidé o Vánocích nad dveře nebo pod lustr, aby se pod ní mohli políbit pro štěstí?",
+                        correct: "Jmelí",
+                        options: ["Jmelí", "Břečťan", "Kapradí", "Rozmarýn"]
+                    },
+                    {
+                        q: "Jak se jmenuje skromná a hodná hlavní hrdinka pohádky Mrazík?",
+                        correct: "Nastěnka",
+                        options: ["Nastěnka", "Marfuša", "Káťa", "Alenka"]
+                    },
+                    {
+                        q: "Doplňte správné slovo do vánoční písničky: „Rolničky, rolničky, kdopak vám dal hlas? Kašpárek maličký, nebo ______?“",
+                        correct: "děda Mráz",
+                        options: ["děda Mráz", "silný mráz", "bílý sníh", "noční čas"]
+                    }
+                ]
+            },
+            {
+                id: "babicka-h",
+                shortCode: 8,
+                name: "Babička H",
+                emoji: "🕯️",
+                songClue: "„___ nám spadla, ___ nám spadla, kdopak nám ji postaví?“",
+                songHint1: "Známá česká lidová písnička",
+                songHint2: "„Pec nám spadla“ – „Pec nám spadla, pec nám spadla, kdopak nám ji postaví?“",
+                songTitleShort: "Pec nám spadla",
+                hidingSpot: "V kuchyni u trouby / v pečicí zásuvce",
+                questions: [
+                    {
+                        q: "Který legendární český herec ztvárnil krále Já I. v pohádce Byl jednou jeden král?",
+                        correct: "Jan Werich",
+                        options: ["Jan Werich", "Vlasta Burian", "Vladimír Menšík", "Rudolf Hrušínský"]
+                    },
+                    {
+                        q: "Jak se jmenoval králův rádce, kterého v pohádce Byl jednou jeden král hrál Vlasta Burian?",
+                        correct: "Atakdále",
+                        options: ["Atakdále", "Kazisvět", "Přibyslav", "Dobromysl"]
+                    },
+                    {
+                        q: "Který český malíř je autorem slavných zimních obrázků zasněžených vesniček, ponocných a koledníků?",
+                        correct: "Josef Lada",
+                        options: ["Josef Lada", "Alfons Mucha", "Mikoláš Aleš", "Max Švabinský"]
+                    },
+                    {
+                        q: "Jak se jmenuje tradiční sladké kynuté pečivo spletené z několika pramenů, které nesmí chybět na českém vánočním stole?",
+                        correct: "Vánočka",
+                        options: ["Vánočka", "Mazanec", "Bábovka", "Trdelník"]
+                    },
+                    {
+                        q: "V pohádce Tři oříšky pro Popelku hrála Popelku Libuše Šafránková. Který herec ztvárnil prince?",
+                        correct: "Pavel Trávníček",
+                        options: ["Pavel Trávníček", "Jan Hrušínský", "Lukáš Vaculík", "Ondřej Vetchý"]
+                    },
+                    {
+                        q: "Doplňte správné slovo do starobylé vánoční koledy: „Chtíc, aby spal, tak zpívala synáčkovi ______...“",
+                        correct: "matka",
+                        options: ["matka", "sestra", "babička", "chůva"]
+                    }
+                ]
+            }
+        ];
+
+        /* ==========================================================================
+           STAV APLIKACE A PRÁCE S LOCALSTORAGE
+           ========================================================================== */
+        let progress = loadProgress();
+        let currentScreen = "home"; // "home" | "quiz" | "win"
+        let activePlayerId = null;
+        let isDeepLinked = false;   // true, pokud hráč přišel přímo přes QR kód (?h=... nebo ?hrac=...)
+        let activeAdminTab = "overview"; // "overview" | "qr"
+
+        // Stav aktuálně řešeného kvízu (v paměti)
+        let quizState = {
+            shuffledQuestions: [],
+            answers: {},         // { questionIndex: selectedOptionText }
+            attempts: 0,
+            lastScore: null,
+            showWrongHints: false,
+            validationError: ""
+        };
+
+        // Stav odkrývání nápověd na obrazovce výhry
+        let winHintState = {
+            showHint1: false,
+            showHint2: false
+        };
+
+        function loadProgress() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                return raw ? JSON.parse(raw) : {};
+            } catch (e) {
+                console.error("Nelze načíst stav z localStorage:", e);
+                return {};
+            }
+        }
+
+        function saveProgress() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+            } catch (e) {
+                console.error("Nelze uložit stav do localStorage:", e);
+            }
+        }
+
+        function isPlayerCompleted(playerId) {
+            return Boolean(progress[playerId] && progress[playerId].completed);
+        }
+
+        function markPlayerCompleted(playerId) {
+            progress[playerId] = {
+                completed: true,
+                completedAt: new Date().toISOString()
+            };
+            saveProgress();
+        }
+
+        function resetPlayerProgress(playerId) {
+            delete progress[playerId];
+            saveProgress();
+        }
+
+        function resetAllProgress() {
+            progress = {};
+            saveProgress();
+        }
+
+        function getPlayerById(playerId) {
+            return PLAYERS.find(p => p.id === playerId);
+        }
+
+        // Rozpoznání hráče z URL parametrů (?h=1..8 nebo ?hrac=mamka-j)
+        function getPlayerFromUrl() {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const h = params.get("h");
+                const hrac = params.get("hrac");
+                if (h) {
+                    const num = parseInt(h, 10);
+                    const byNum = PLAYERS.find(p => p.shortCode === num);
+                    if (byNum) return byNum;
+                }
+                if (hrac) {
+                    const normalized = hrac.trim().toLowerCase();
+                    const byId = PLAYERS.find(p => p.id === normalized);
+                    if (byId) return byId;
+                }
+            } catch (e) {
+                console.error("Chyba při čtení URL parametrů:", e);
+            }
+            return null;
+        }
+
+        // Fisher-Yates zamíchání pole
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        /* ==========================================================================
+           NAVIGACE A VYKRESLOVÁNÍ OBRAZOVEK
+           ========================================================================== */
+        const appRoot = document.getElementById("app-root");
+
+        function goToHome() {
+            currentScreen = "home";
+            activePlayerId = null;
+            isDeepLinked = false;
+            try {
+                if (window.location.search) {
+                    const cleanUrl = window.location.pathname + window.location.hash;
+                    window.history.replaceState({}, document.title, cleanUrl);
+                }
+            } catch (e) {
+                // Ignorujeme v omezeném prostředí (např. file://)
+            }
+            render();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        function confirmSwitchPlayer() {
+            showConfirm(
+                "Přepnout hráče",
+                "Opravdu chceš opustit svůj osobní kvíz a přejít na rozcestník všech hráčů?",
+                () => goToHome()
+            );
+        }
+
+        function selectPlayer(playerId, fromDeepLink = false) {
+            activePlayerId = playerId;
+            if (fromDeepLink) isDeepLinked = true;
+            if (isPlayerCompleted(playerId)) {
+                winHintState = { showHint1: false, showHint2: false };
+                currentScreen = "win";
+                render();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            } else {
+                startQuiz(playerId);
+            }
+        }
+
+        function startQuiz(playerId) {
+            const player = getPlayerById(playerId);
+            if (!player) return;
+
+            activePlayerId = playerId;
+            currentScreen = "quiz";
+            quizState = {
+                shuffledQuestions: player.questions.map(q => ({
+                    q: q.q,
+                    correct: q.correct,
+                    options: shuffleArray(q.options)
+                })),
+                answers: {},
+                attempts: 0,
+                lastScore: null,
+                showWrongHints: false,
+                validationError: ""
+            };
+            render();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        function render() {
+            if (currentScreen === "home") {
+                renderHome();
+            } else if (currentScreen === "quiz") {
+                renderQuiz();
+            } else if (currentScreen === "win") {
+                renderWin();
+            }
+        }
+
+        /* --- 1. ÚVODNÍ OBRAZOVKA (VÝBĚR HRÁČE) --- */
+        function renderHome() {
+            const completedCount = PLAYERS.filter(p => isPlayerCompleted(p.id)).length;
+
+            const cardsHtml = PLAYERS.map(player => {
+                const done = isPlayerCompleted(player.id);
+                return `
+                    <button type="button" onclick="selectPlayer('${player.id}')" class="player-card rounded-2xl p-6 text-left flex flex-col justify-between min-h-[145px] relative cursor-pointer focus:outline-none focus:ring-4 focus:ring-amber-300/60">
+                        <div class="flex items-start justify-between gap-2 w-full">
+                            <span class="text-4xl" aria-hidden="true">${player.emoji}</span>
+                            ${done
+                                ? `<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-bold bg-amber-100 text-amber-900 border border-amber-400 shadow-sm">Splněno ✓</span>`
+                                : `<span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-900/10 text-emerald-900">Čeká na hru</span>`
+                            }
+                        </div>
+                        <div class="mt-4">
+                            <div class="font-serif-xmas text-2xl sm:text-3xl font-bold text-emerald-950">${escapeHtml(player.name)}</div>
+                            <div class="text-sm text-stone-600 mt-1 font-medium">
+                                ${done ? "Zobrazit mou písničku →" : "Spustit vánoční kvíz →"}
+                            </div>
+                        </div>
+                    </button>
+                `;
+            }).join("");
+
+            appRoot.innerHTML = `
+                <div class="fade-in">
+                    <header class="text-center mb-10 sm:mb-12">
+                        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-amber-200 text-sm font-medium mb-4">
+                            🎄 Rodinná vánoční hra • Fáze 1
+                        </div>
+                        <h1 class="text-4xl sm:text-5xl md:text-6xl font-bold text-amber-50 drop-shadow-md tracking-tight mb-4">
+                            Vánoční pátračka za dárky
+                        </h1>
+                        <p class="text-lg sm:text-xl text-emerald-100/90 max-w-2xl mx-auto leading-relaxed">
+                            Vyber si svou kartu, splň vánoční kvíz a získej tajnou písničkovou nápovědu, která tě dovede k první indicii v našem bytě.
+                        </p>
+                        <div class="mt-4 text-sm text-amber-200/80 font-medium">
+                            Splněno hráčů: ${completedCount} z ${PLAYERS.length}
+                        </div>
+                    </header>
+
+                    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                        ${cardsHtml}
+                    </section>
+                </div>
+            `;
+        }
+
+        /* --- 2. OBRAZOVKA KVÍZU --- */
+        function renderQuiz() {
+            const player = getPlayerById(activePlayerId);
+            if (!player) return goToHome();
+
+            const letters = ["A", "B", "C", "D"];
+
+            const questionsHtml = quizState.shuffledQuestions.map((item, qIdx) => {
+                const selected = quizState.answers[qIdx];
+                const isWrongHighlighted = quizState.showWrongHints && selected !== item.correct;
+
+                const optionsHtml = item.options.map((opt, oIdx) => {
+                    const inputId = `q_${qIdx}_opt_${oIdx}`;
+                    const checkedAttr = selected === opt ? "checked" : "";
+                    return `
+                        <div>
+                            <input type="radio" id="${inputId}" name="question_${qIdx}" value="${escapeHtml(opt)}" ${checkedAttr}
+                                onchange="handleOptionChange(${qIdx}, this.value)" class="option-radio sr-only">
+                            <label for="${inputId}" class="option-label flex items-start gap-3.5 p-4 rounded-xl cursor-pointer select-none">
+                                <span class="flex-shrink-0 w-8 h-8 rounded-lg bg-amber-100 border border-amber-300 text-emerald-950 font-bold flex items-center justify-center text-base">
+                                    ${letters[oIdx]}
+                                </span>
+                                <span class="text-base sm:text-lg text-stone-800 font-medium leading-snug pt-0.5">
+                                    ${escapeHtml(opt)}
+                                </span>
+                            </label>
+                        </div>
+                    `;
+                }).join("");
+
+                return `
+                    <article class="xmas-card rounded-2xl p-5 sm:p-7 transition-all ${isWrongHighlighted ? "question-wrong-hint" : ""}">
+                        <div class="flex items-start justify-between gap-3 mb-4">
+                            <h2 class="text-lg sm:text-xl font-bold text-emerald-950 leading-snug font-sans">
+                                <span class="text-amber-700 mr-1">${qIdx + 1}.</span> ${escapeHtml(item.q)}
+                            </h2>
+                            ${isWrongHighlighted
+                                ? `<span class="flex-shrink-0 px-2.5 py-1 rounded-lg bg-red-100 text-red-800 border border-red-300 text-xs font-bold">Zkus upravit</span>`
+                                : ""
+                            }
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            ${optionsHtml}
+                        </div>
+                    </article>
+                `;
+            }).join("");
+
+            // Zpětná vazba po odeslání (neúplné skóre nebo nevyplněné otázky)
+            let feedbackHtml = "";
+            if (quizState.validationError) {
+                feedbackHtml = `
+                    <div class="rounded-2xl bg-amber-100 border-2 border-amber-500 text-amber-950 p-5 text-center font-semibold text-lg shadow-md">
+                        ⚠️ ${escapeHtml(quizState.validationError)}
+                    </div>
+                `;
+            } else if (quizState.lastScore !== null) {
+                const total = quizState.shuffledQuestions.length;
+                feedbackHtml = `
+                    <div class="rounded-2xl bg-red-50 border-2 border-red-400 text-red-950 p-6 text-center shadow-md space-y-3">
+                        <div class="text-xl sm:text-2xl font-bold">
+                            Máš správně ${quizState.lastScore} z ${total} otázek!
+                        </div>
+                        <p class="text-base sm:text-lg text-red-900">
+                            K odemčení písničky potřebuješ mít vše správně. Zkus najít chybičky, uprav odpovědi a odešli kvíz znovu.
+                        </p>
+                        <div class="text-sm text-red-800/80 font-medium">
+                            Počet pokusů: ${quizState.attempts}
+                        </div>
+                        ${quizState.attempts >= 3 && !quizState.showWrongHints ? `
+                            <div class="pt-2">
+                                <button type="button" onclick="enableWrongHints()" class="btn-xmas-gold px-5 py-3 rounded-xl font-bold text-base shadow cursor-pointer">
+                                    💡 Chci malou nápovědu (označit chybné otázky)
+                                </button>
+                            </div>
+                        ` : ""}
+                        ${quizState.showWrongHints ? `
+                            <div class="text-sm font-semibold text-red-700 pt-1">
+                                💡 Chybné otázky jsou nyní jemně zvýrazněny červeně.
+                            </div>
+                        ` : ""}
+                    </div>
+                `;
+            }
+
+            appRoot.innerHTML = `
+                <div class="fade-in max-w-4xl mx-auto">
+                    ${!isDeepLinked ? `
+                        <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+                            <button type="button" onclick="goToHome()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-900/80 hover:bg-emerald-800 text-amber-100 border border-amber-400/40 font-medium transition-colors cursor-pointer">
+                                ← Zpět na výběr
+                            </button>
+                            <div class="px-4 py-2 rounded-xl bg-amber-400/15 border border-amber-300/40 text-amber-100 font-semibold text-lg">
+                                ${player.emoji} Hráč: <span class="text-amber-300">${escapeHtml(player.name)}</span>
+                            </div>
+                        </div>
+                    ` : `
+                        <div class="text-center mb-4">
+                            <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-amber-200 text-sm font-semibold">
+                                🎄 Osobní QR visačka • Fáze 1
+                            </span>
+                        </div>
+                    `}
+
+                    <div class="text-center mb-8">
+                        <h1 class="text-3xl sm:text-4xl font-bold text-amber-50 mb-2">
+                            ${isDeepLinked ? `Vánoční pátračka pro: ${escapeHtml(player.name)}` : `Vánoční kvíz`}
+                        </h1>
+                        <p class="text-emerald-100/90 text-base sm:text-lg max-w-2xl mx-auto">
+                            Odpověz správně na všech 6 otázek a odemkne se ti tajná hudební nápověda k první indicii v bytě.
+                        </p>
+                    </div>
+
+                    <form onsubmit="submitQuiz(event)" class="space-y-6">
+                        ${questionsHtml}
+
+                        <div id="quiz-feedback-anchor" class="pt-2">
+                            ${feedbackHtml}
+                        </div>
+
+                        <div class="flex justify-center pt-4">
+                            <button type="submit" class="btn-xmas-red w-full sm:w-auto px-10 py-4 rounded-2xl font-bold text-xl shadow-xl cursor-pointer">
+                                ✨ Zkontrolovat odpovědi
+                            </button>
+                        </div>
+                    </form>
+
+                    ${isDeepLinked ? `
+                        <div class="mt-10 text-center">
+                            <button type="button" onclick="confirmSwitchPlayer()" class="text-xs text-emerald-200/50 hover:text-amber-200 underline underline-offset-4 transition-colors cursor-pointer">
+                                Přepnout hráče
+                            </button>
+                        </div>
+                    ` : ""}
+                </div>
+            `;
+        }
+
+        function handleOptionChange(qIdx, value) {
+            quizState.answers[qIdx] = value;
+            // Pokud měl hráč zobrazenou validační chybu o nevyplnění, skryjeme ji
+            if (quizState.validationError) {
+                quizState.validationError = "";
+                renderQuiz();
+            }
+        }
+
+        function enableWrongHints() {
+            quizState.showWrongHints = true;
+            renderQuiz();
+            window.scrollTo({ top: 120, behavior: "smooth" });
+        }
+
+        function submitQuiz(event) {
+            event.preventDefault();
+            const total = quizState.shuffledQuestions.length;
+
+            // Kontrola, zda jsou všechny otázky vyplněné
+            let unanswered = 0;
+            for (let i = 0; i < total; i++) {
+                if (!quizState.answers[i]) unanswered++;
+            }
+
+            if (unanswered > 0) {
+                quizState.validationError = `Ještě prosím odpověz na všechny otázky (zbývá vyplnit: ${unanswered}).`;
+                renderQuiz();
+                scrollToFeedback();
+                return;
+            }
+
+            quizState.validationError = "";
+
+            // Vyhodnocení
+            let score = 0;
+            quizState.shuffledQuestions.forEach((item, idx) => {
+                if (quizState.answers[idx] === item.correct) {
+                    score++;
+                }
+            });
+
+            if (score === total) {
+                // Výhra!
+                markPlayerCompleted(activePlayerId);
+                winHintState = { showHint1: false, showHint2: false };
+                currentScreen = "win";
+                render();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                launchConfetti();
+            } else {
+                quizState.attempts++;
+                quizState.lastScore = score;
+                renderQuiz();
+                scrollToFeedback();
+            }
+        }
+
+        function scrollToFeedback() {
+            const el = document.getElementById("quiz-feedback-anchor");
+            if (el) {
+                el.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        }
+
+        /* --- 3. OBRAZOVKA VÝHRY (PÍSNIČKOVÁ NÁPOVĚDA) --- */
+        function renderWin() {
+            const player = getPlayerById(activePlayerId);
+            if (!player) return goToHome();
+
+            appRoot.innerHTML = `
+                <div class="fade-in max-w-3xl mx-auto">
+                    <div class="xmas-card rounded-3xl p-6 sm:p-10 text-center space-y-6">
+                        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-100 border border-amber-400 text-amber-900 font-bold text-sm">
+                            🎉 Kvíz úspěšně splněn • ${escapeHtml(player.name)}
+                        </div>
+
+                        <h1 class="text-3xl sm:text-5xl font-bold text-emerald-950">
+                            Skvělá práce, ${escapeHtml(player.name)}!
+                        </h1>
+
+                        <p class="text-lg text-stone-700">
+                            Zde je tvá tajná písničková nápověda. Doplň si v hlavě chybějící slova:
+                        </p>
+
+                        <!-- Box s písničkou -->
+                        <div class="bg-emerald-950 text-amber-50 rounded-2xl p-6 sm:p-8 border-2 border-amber-400 shadow-inner">
+                            <div class="text-3xl mb-3" aria-hidden="true">🎶</div>
+                            <p class="font-serif-xmas italic text-2xl sm:text-3xl leading-relaxed text-amber-100">
+                                ${escapeHtml(player.songClue)}
+                            </p>
+                        </div>
+
+                        <!-- Postupné nouzové nápovědy -->
+                        <div class="space-y-3 pt-2">
+                            ${!winHintState.showHint1 ? `
+                                <button type="button" onclick="revealWinHint(1)" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-emerald-950 border border-amber-400 font-semibold transition-colors cursor-pointer">
+                                    🎵 Nápověda: Interpret / žánr
+                                </button>
+                            ` : `
+                                <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-emerald-950 text-base sm:text-lg font-medium">
+                                    <span class="font-bold">🎵 Interpret / žánr:</span> ${escapeHtml(player.songHint1)}
+                                </div>
+                            `}
+
+                            <div>
+                                ${!winHintState.showHint2 ? `
+                                    <button type="button" onclick="revealWinHint(2)" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 font-semibold transition-colors cursor-pointer">
+                                        🔎 Zobrazit doplněný text a název písně
+                                    </button>
+                                ` : `
+                                    <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-base sm:text-lg font-medium">
+                                        <span class="font-bold">🔎 Celá písnička:</span> ${escapeHtml(player.songHint2)}
+                                    </div>
+                                `}
+                            </div>
+                        </div>
+
+                        <!-- Instrukce pro Fázi 2 -->
+                        <div class="rounded-2xl bg-red-50 border-2 border-red-200 p-5 sm:p-6 text-red-950">
+                            <div class="font-bold text-lg sm:text-xl mb-1">🗺️ Tvůj další úkol (Fáze 2):</div>
+                            <p class="text-base sm:text-lg leading-relaxed">
+                                Vypátrej podle písničky místo v našem bytě a najdi tam ukrytou indicii se svým jménem!
+                            </p>
+                        </div>
+
+                        <!-- Akční tlačítka -->
+                        <div class="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
+                            ${!isDeepLinked ? `
+                                <button type="button" onclick="goToHome()" class="btn-xmas-red w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-lg shadow-lg cursor-pointer">
+                                    Další hráč (Zpět na výběr)
+                                </button>
+                            ` : ""}
+                            <button type="button" onclick="startQuiz('${player.id}')" class="px-5 py-3 rounded-xl text-stone-600 hover:text-emerald-950 hover:bg-stone-200/70 font-medium text-sm transition-colors cursor-pointer">
+                                🔄 Zopakovat kvíz
+                            </button>
+                        </div>
+
+                        ${isDeepLinked ? `
+                            <div class="pt-2">
+                                <button type="button" onclick="confirmSwitchPlayer()" class="text-xs text-stone-400 hover:text-stone-700 underline underline-offset-4 transition-colors cursor-pointer">
+                                    Přepnout hráče
+                                </button>
+                            </div>
+                        ` : ""}
+                    </div>
+                </div>
+            `;
+        }
+
+        function revealWinHint(level) {
+            if (level === 1) winHintState.showHint1 = true;
+            if (level === 2) winHintState.showHint2 = true;
+            renderWin();
+        }
+
+        /* ==========================================================================
+           SKRYTÝ PŘEHLED PRO ORGANIZÁTORA (PIN 2412)
+           ========================================================================== */
+        const pinModal = document.getElementById("pin-modal");
+        const pinInput = document.getElementById("pin-input");
+        const pinError = document.getElementById("pin-error");
+        const adminModal = document.getElementById("admin-modal");
+        const adminTableBody = document.getElementById("admin-table-body");
+        const qrBaseUrlInput = document.getElementById("qr-base-url");
+        const adminQrGrid = document.getElementById("admin-qr-grid");
+
+        function getDefaultBaseUrl() {
+            if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+                return window.location.origin + window.location.pathname;
+            }
+            return "https://uzivatel.github.io/vanoce/";
+        }
+
+        function buildPlayerUrl(baseUrl, player) {
+            const clean = (baseUrl || getDefaultBaseUrl()).trim().replace(/\?.*$/, "");
+            return `${clean}?h=${player.shortCode}`;
+        }
+
+        function switchAdminTab(tab) {
+            activeAdminTab = tab;
+            const overviewEl = document.getElementById("admin-tab-overview");
+            const qrEl = document.getElementById("admin-tab-qr");
+            const btnOverview = document.getElementById("tab-btn-overview");
+            const btnQr = document.getElementById("tab-btn-qr");
+
+            if (tab === "overview") {
+                overviewEl.classList.remove("hidden");
+                qrEl.classList.add("hidden");
+                btnOverview.className = "px-4 py-2.5 rounded-t-xl font-bold text-sm sm:text-base border-b-2 border-amber-500 bg-white text-emerald-950 transition-colors cursor-pointer";
+                btnQr.className = "px-4 py-2.5 rounded-t-xl font-bold text-sm sm:text-base border-b-2 border-transparent text-stone-500 hover:text-emerald-950 transition-colors cursor-pointer";
+                renderAdminTable();
+            } else {
+                overviewEl.classList.add("hidden");
+                qrEl.classList.remove("hidden");
+                btnQr.className = "px-4 py-2.5 rounded-t-xl font-bold text-sm sm:text-base border-b-2 border-amber-500 bg-white text-emerald-950 transition-colors cursor-pointer";
+                btnOverview.className = "px-4 py-2.5 rounded-t-xl font-bold text-sm sm:text-base border-b-2 border-transparent text-stone-500 hover:text-emerald-950 transition-colors cursor-pointer";
+                if (!qrBaseUrlInput.value.trim()) {
+                    qrBaseUrlInput.value = getDefaultBaseUrl();
+                }
+                renderAdminQrGrid();
+            }
+        }
+
+        qrBaseUrlInput.addEventListener("input", () => {
+            if (activeAdminTab === "qr") renderAdminQrGrid();
+        });
+
+        function generateQrSvgString(url) {
+            if (typeof window.qrcode !== "function") return null;
+            const qr = window.qrcode(0, "M"); // Úroveň korekce chyb M (15 %) ideální pro 3D tisk
+            qr.addData(url);
+            qr.make();
+            // Čisté SVG s klidovou zónou 4 moduly pro slicer
+            return qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+        }
+
+        function renderAdminQrGrid() {
+            const baseUrl = qrBaseUrlInput.value.trim() || getDefaultBaseUrl();
+            const hasQrLib = typeof window.qrcode === "function";
+
+            adminQrGrid.innerHTML = PLAYERS.map(p => {
+                const url = buildPlayerUrl(baseUrl, p);
+                const svgPreview = hasQrLib ? generateQrSvgString(url) : null;
+
+                return `
+                    <div class="rounded-xl border border-amber-300 bg-white p-4 flex flex-col items-center text-center shadow-sm">
+                        <div class="font-serif-xmas font-bold text-lg text-emerald-950 mb-1">
+                            ${p.emoji} ${escapeHtml(p.name)}
+                        </div>
+                        <div class="text-xs font-mono text-stone-500 break-all mb-3 px-1">
+                            ${escapeHtml(url)}
+                        </div>
+                        <div class="w-36 h-36 bg-white border border-stone-200 rounded-lg flex items-center justify-center p-1 mb-3 overflow-hidden">
+                            ${svgPreview
+                                ? `<div class="w-full h-full [&>svg]:w-full [&>svg]:h-full">${svgPreview}</div>`
+                                : `<span class="text-xs text-stone-500 px-2">Offline režim – zkopíruj URL do qr2stl.com</span>`
+                            }
+                        </div>
+                        <div class="flex flex-col gap-2 w-full mt-auto">
+                            <button type="button" onclick="copyPlayerUrl('${p.id}', this)" class="w-full py-2 px-3 rounded-lg bg-amber-100 hover:bg-amber-200 text-emerald-950 border border-amber-300 text-xs font-bold transition-colors cursor-pointer">
+                                📋 Kopírovat URL
+                            </button>
+                            ${hasQrLib ? `
+                                <button type="button" onclick="downloadPlayerQrSvg('${p.id}')" class="w-full py-2 px-3 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-amber-50 text-xs font-bold transition-colors cursor-pointer">
+                                    ⬇️ Stáhnout SVG
+                                </button>
+                            ` : ""}
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        function copyPlayerUrl(playerId, btnEl) {
+            const p = getPlayerById(playerId);
+            if (!p) return;
+            const url = buildPlayerUrl(qrBaseUrlInput.value.trim(), p);
+
+            // Bezpečné kopírování přes dočasný textarea a execCommand('copy')
+            const temp = document.createElement("textarea");
+            temp.value = url;
+            temp.style.position = "fixed";
+            temp.style.opacity = "0";
+            document.body.appendChild(temp);
+            temp.select();
+            try {
+                document.execCommand("copy");
+                const orig = btnEl.textContent;
+                btnEl.textContent = "✓ Zkopírováno!";
+                setTimeout(() => { btnEl.textContent = orig; }, 1600);
+            } catch (e) {
+                console.error("Nelze zkopírovat URL:", e);
+            }
+            document.body.removeChild(temp);
+        }
+
+        function downloadPlayerQrSvg(playerId) {
+            const p = getPlayerById(playerId);
+            if (!p) return;
+            const url = buildPlayerUrl(qrBaseUrlInput.value.trim(), p);
+            const svgStr = generateQrSvgString(url);
+            if (!svgStr) return;
+
+            const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+            const downloadUrl = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = downloadUrl;
+            a.download = `qr-visacka-${p.id}.svg`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(downloadUrl);
+        }
+
+        document.getElementById("open-admin-btn").addEventListener("click", () => {
+            pinInput.value = "";
+            pinError.classList.add("hidden");
+            pinModal.classList.remove("hidden");
+            pinModal.classList.add("flex");
+            setTimeout(() => pinInput.focus(), 50);
+        });
+
+        document.getElementById("pin-cancel-btn").addEventListener("click", closePinModal);
+        document.getElementById("pin-submit-btn").addEventListener("click", verifyPin);
+        pinInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") verifyPin();
+        });
+
+        function closePinModal() {
+            pinModal.classList.add("hidden");
+            pinModal.classList.remove("flex");
+        }
+
+        function verifyPin() {
+            if (pinInput.value.trim() === ADMIN_PIN) {
+                closePinModal();
+                openAdminModal();
+            } else {
+                pinError.classList.remove("hidden");
+                pinInput.select();
+            }
+        }
+
+        function openAdminModal() {
+            switchAdminTab(activeAdminTab);
+            adminModal.classList.remove("hidden");
+            adminModal.classList.add("flex");
+        }
+
+        function closeAdminModal() {
+            adminModal.classList.add("hidden");
+            adminModal.classList.remove("flex");
+        }
+
+        document.getElementById("admin-close-btn").addEventListener("click", closeAdminModal);
+        document.getElementById("admin-done-btn").addEventListener("click", closeAdminModal);
+
+        function renderAdminTable() {
+            adminTableBody.innerHTML = PLAYERS.map(p => {
+                const done = isPlayerCompleted(p.id);
+                return `
+                    <tr class="hover:bg-amber-50/60">
+                        <td class="py-3.5 px-3 font-bold text-emerald-950 whitespace-nowrap">${p.emoji} ${escapeHtml(p.name)}</td>
+                        <td class="py-3.5 px-3 whitespace-nowrap">
+                            ${done
+                                ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">Splněno ✓</span>`
+                                : `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-200 text-stone-700">Nesplněno</span>`
+                            }
+                        </td>
+                        <td class="py-3.5 px-3 text-stone-800 font-medium">${escapeHtml(p.songTitleShort)}</td>
+                        <td class="py-3.5 px-3 text-stone-700">${escapeHtml(p.hidingSpot)}</td>
+                        <td class="py-3.5 px-3 text-right whitespace-nowrap">
+                            ${done
+                                ? `<button type="button" onclick="confirmResetPlayer('${p.id}')" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold cursor-pointer">Resetovat</button>`
+                                : `<span class="text-xs text-stone-400">—</span>`
+                            }
+                        </td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        /* Vlastní potvrzovací dialog (náhrada za confirm) */
+        const confirmModal = document.getElementById("confirm-modal");
+        const confirmTitle = document.getElementById("confirm-title");
+        const confirmMessage = document.getElementById("confirm-message");
+        let confirmCallback = null;
+
+        function showConfirm(title, message, onYes) {
+            confirmTitle.textContent = title;
+            confirmMessage.textContent = message;
+            confirmCallback = onYes;
+            confirmModal.classList.remove("hidden");
+            confirmModal.classList.add("flex");
+        }
+
+        function closeConfirm() {
+            confirmModal.classList.add("hidden");
+            confirmModal.classList.remove("flex");
+            confirmCallback = null;
+        }
+
+        document.getElementById("confirm-no-btn").addEventListener("click", closeConfirm);
+        document.getElementById("confirm-yes-btn").addEventListener("click", () => {
+            if (typeof confirmCallback === "function") confirmCallback();
+            closeConfirm();
+        });
+
+        function confirmResetPlayer(playerId) {
+            const p = getPlayerById(playerId);
+            if (!p) return;
+            showConfirm(
+                "Resetovat hráče",
+                `Opravdu chceš smazat postup hráče ${p.name}? Bude moci kvíz řešit znovu.`,
+                () => {
+                    resetPlayerProgress(playerId);
+                    renderAdminTable();
+                    render();
+                }
+            );
+        }
+
+        document.getElementById("admin-reset-all-btn").addEventListener("click", () => {
+            showConfirm(
+                "Resetovat celou hru",
+                "Opravdu chceš vymazat splněný stav u všech 8 hráčů?",
+                () => {
+                    resetAllProgress();
+                    renderAdminTable();
+                    goToHome();
+                }
+            );
+        });
+
+        /* Pomocná funkce pro bezpečné vkládání textu do HTML */
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        /* ==========================================================================
+           JEMNĚ PADAJÍCÍ SNÍH NA POZADÍ (CANVAS)
+           ========================================================================== */
+        const snowCanvas = document.getElementById("snow-canvas");
+        const snowCtx = snowCanvas.getContext("2d");
+        let snowflakes = [];
+
+        function initSnow() {
+            snowCanvas.width = window.innerWidth;
+            snowCanvas.height = window.innerHeight;
+            const count = Math.min(80, Math.floor(window.innerWidth / 18));
+            snowflakes = Array.from({ length: count }, () => ({
+                x: Math.random() * snowCanvas.width,
+                y: Math.random() * snowCanvas.height,
+                r: Math.random() * 2.5 + 1,
+                speedY: Math.random() * 0.8 + 0.35,
+                driftX: (Math.random() - 0.5) * 0.4,
+                opacity: Math.random() * 0.45 + 0.2
+            }));
+        }
+
+        function animateSnow() {
+            snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+            for (const f of snowflakes) {
+                snowCtx.beginPath();
+                snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                snowCtx.fillStyle = `rgba(255, 252, 240, ${f.opacity})`;
+                snowCtx.fill();
+
+                f.y += f.speedY;
+                f.x += f.driftX;
+
+                if (f.y > snowCanvas.height) {
+                    f.y = -5;
+                    f.x = Math.random() * snowCanvas.width;
+                }
+                if (f.x > snowCanvas.width) f.x = 0;
+                if (f.x < 0) f.x = snowCanvas.width;
+            }
+            requestAnimationFrame(animateSnow);
+        }
+
+        /* ==========================================================================
+           SLAVNOSTNÍ ZLATÉ KONFETY PŘI VÝHŘE (CANVAS)
+           ========================================================================== */
+        const confettiCanvas = document.getElementById("confetti-canvas");
+        const confettiCtx = confettiCanvas.getContext("2d");
+        let confettiParticles = [];
+        let confettiAnimating = false;
+
+        function resizeConfetti() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+        }
+
+        function launchConfetti() {
+            resizeConfetti();
+            const colors = ["#d4af37", "#f5da81", "#fdfaf3", "#a62639", "#e6c253"];
+            confettiParticles = Array.from({ length: 110 }, () => ({
+                x: Math.random() * confettiCanvas.width,
+                y: Math.random() * -confettiCanvas.height * 0.6,
+                w: Math.random() * 8 + 5,
+                h: Math.random() * 5 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                vy: Math.random() * 3 + 2.2,
+                vx: (Math.random() - 0.5) * 2.5,
+                rot: Math.random() * 360,
+                rotSpeed: (Math.random() - 0.5) * 8,
+                opacity: 1
+            }));
+
+            if (!confettiAnimating) {
+                confettiAnimating = true;
+                animateConfetti();
+            }
+        }
+
+        function animateConfetti() {
+            confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            let alive = 0;
+
+            for (const p of confettiParticles) {
+                if (p.opacity <= 0) continue;
+                alive++;
+
+                p.x += p.vx;
+                p.y += p.vy;
+                p.rot += p.rotSpeed;
+                if (p.y > confettiCanvas.height * 0.75) {
+                    p.opacity -= 0.02;
+                }
+
+                confettiCtx.save();
+                confettiCtx.translate(p.x, p.y);
+                confettiCtx.rotate((p.rot * Math.PI) / 180);
+                confettiCtx.globalAlpha = Math.max(0, p.opacity);
+                confettiCtx.fillStyle = p.color;
+                confettiCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                confettiCtx.restore();
+            }
+
+            if (alive > 0) {
+                requestAnimationFrame(animateConfetti);
+            } else {
+                confettiAnimating = false;
+                confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            }
+        }
+
+        /* ==========================================================================
+           INICIALIZACE PO NAČTENÍ STRÁNKY
+           ========================================================================== */
+        window.addEventListener("resize", () => {
+            initSnow();
+            resizeConfetti();
+        });
+
+        window.onload = function () {
+            initSnow();
+            resizeConfetti();
+            animateSnow();
+
+            const urlPlayer = getPlayerFromUrl();
+            if (urlPlayer) {
+                selectPlayer(urlPlayer.id, true);
+            } else {
+                render();
+            }
+        };
+    </script>
+</body>
+</html>
